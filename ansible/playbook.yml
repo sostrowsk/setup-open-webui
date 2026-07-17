@@ -1,0 +1,33 @@
+---
+# Open WebUI on the local LLM stack — Debian & macOS
+#
+# Run (locally):
+#   ansible-playbook -i inventory.ini playbook.yml
+#
+# Installs Open WebUI natively (uv venv, Python 3.11 — no Docker), wires it
+# to the setup-local-llm endpoints (chat 8084+, embeddings 8085, reranker
+# 8086, built-in local Whisper) and creates a service (systemd user unit on
+# Debian, launchd agent on macOS).
+
+- name: Set up Open WebUI (native, no Docker)
+  hosts: all
+  gather_facts: true
+
+  tasks:
+    - name: Common steps (uv, venv, Open WebUI, env file, run script)
+      ansible.builtin.import_tasks: tasks/common.yml
+
+    - name: Debian (systemd user service)
+      ansible.builtin.import_tasks: tasks/debian.yml
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: macOS (launchd agent)
+      ansible.builtin.import_tasks: tasks/macos.yml
+      when: ansible_facts['os_family'] == 'Darwin'
+
+    - name: What's next
+      ansible.builtin.debug:
+        msg: >-
+          Open WebUI: http://{{ ui_host }}:{{ ui_port }} — the FIRST account you
+          create becomes admin. Chat backends: {{ chat_backends | join(', ') }}.
+          Verify: bash files/verify_openwebui.sh {{ ui_host }} {{ ui_port }}

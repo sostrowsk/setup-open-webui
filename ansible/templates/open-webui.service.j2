@@ -1,0 +1,11 @@
+[Unit]
+Description=Open WebUI (port {{ ui_port }})
+After=network-online.target
+
+[Service]
+ExecStart={{ openwebui_dir }}/run.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

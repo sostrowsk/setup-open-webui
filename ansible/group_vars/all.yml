@@ -1,0 +1,35 @@
+---
+# Where Open WebUI lives (venv, env file, data dir)
+openwebui_dir: "{{ ansible_facts.env.HOME }}/open-webui"
+
+# UI bind address + port. NOTE: `open-webui serve` ignores the PORT env var —
+# the port MUST be passed via --port (done in the generated run.sh).
+ui_host: "127.0.0.1"
+ui_port: 8080
+
+# Host running the local LLM stack (see repo setup-local-llm).
+# 127.0.0.1 if it runs on the same machine, otherwise the LAN host/IP.
+llm_host: "127.0.0.1"
+
+# Chat backends (OpenAI-compatible, one llama-server per model).
+# Defaults match the setup-local-llm port convention.
+chat_backends:
+  - "http://{{ llm_host }}:8084/v1"   # Qwen3.6-35B-A3B-Q8_0
+  # - "http://{{ llm_host }}:8087/v1" # gemma-4-12b-it-Q8_0   (enable when served)
+  # - "http://{{ llm_host }}:8088/v1" # gemma-4-26B-A4B-it-Q8_0
+  # - "http://{{ llm_host }}:8089/v1" # gemma-4-31B-it-Q8_0
+
+# RAG embeddings (large): llama-server with Qwen3-Embedding-8B
+embedding_base_url: "http://{{ llm_host }}:8085/v1"
+embedding_model: "Qwen3-Embedding-8B-Q8_0"
+
+# External reranker: llama-server with the verified Qwen3-Reranker GGUF.
+# MUST be the FULL URL including /v1/rerank — Open WebUI appends nothing.
+reranker_url: "http://{{ llm_host }}:8086/v1/rerank"
+
+# Speech-to-text: empty AUDIO_STT_ENGINE = Open WebUI's built-in local
+# Whisper (faster-whisper); the model below is downloaded on first use.
+whisper_model: "large-v3-turbo"
+
+# Python version for the venv (Open WebUI requires 3.11.x; uv downloads it)
+python_version: "3.11"

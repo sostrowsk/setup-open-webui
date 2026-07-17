@@ -1,0 +1,51 @@
+---
+# OS-independent: uv, Python 3.11 venv, Open WebUI install, config, run script.
+
+- name: Ensure uv is installed
+  ansible.builtin.shell: |
+    export PATH="$HOME/.local/bin:$PATH"
+    if command -v uv >/dev/null 2>&1; then
+      echo PRESENT
+    else
+      curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null
+      echo INSTALLED
+    fi
+  register: uv_install
+  changed_when: "'INSTALLED' in uv_install.stdout"
+
+- name: Create directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ openwebui_dir }}"
+    - "{{ openwebui_dir }}/data"
+
+- name: Create Python {{ python_version }} venv (uv downloads the interpreter)
+  ansible.builtin.shell: |
+    export PATH="$HOME/.local/bin:$PATH"
+    uv venv "{{ openwebui_dir }}/venv" --python {{ python_version }}
+  args:
+    creates: "{{ openwebui_dir }}/venv/bin/python"
+
+- name: Install Open WebUI into the venv
+  ansible.builtin.shell: |
+    export PATH="$HOME/.local/bin:$PATH"
+    uv pip install --python "{{ openwebui_dir }}/venv/bin/python" open-webui
+  args:
+    creates: "{{ openwebui_dir }}/venv/bin/open-webui"
+
+- name: Render environment file (declarative config)
+  ansible.builtin.template:
+    src: templates/openwebui.env.j2
+    dest: "{{ openwebui_dir }}/openwebui.env"
+    mode: "0600"
+  register: env_file
+
+- name: Render run script
+  ansible.builtin.template:
+    src: templates/run-open-webui.sh.j2
+    dest: "{{ openwebui_dir }}/run.sh"
+    mode: "0755"
+  register: run_script

@@ -1,0 +1,22 @@
+---
+# macOS: run Open WebUI as a launchd user agent.
+
+- name: Create LaunchAgents directory
+  ansible.builtin.file:
+    path: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents"
+    state: directory
+    mode: "0755"
+
+- name: Render launchd agent
+  ansible.builtin.template:
+    src: templates/open-webui.plist.j2
+    dest: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents/com.local-llm.open-webui.plist"
+    mode: "0644"
+  register: plist
+
+- name: (Re)load launchd agent
+  ansible.builtin.shell: |
+    p="{{ ansible_facts.env.HOME }}/Library/LaunchAgents/com.local-llm.open-webui.plist"
+    launchctl bootout "gui/$(id -u)" "$p" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$p"
+  when: plist is changed or env_file is changed or run_script is changed

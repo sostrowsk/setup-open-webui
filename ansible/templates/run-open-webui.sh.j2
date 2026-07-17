@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Starts Open WebUI with the Ansible-rendered environment.
+# NOTE: `open-webui serve` ignores the PORT env var — --port is authoritative.
+set -euo pipefail
+set -a
+source "{{ openwebui_dir }}/openwebui.env"
+set +a
+exec "{{ openwebui_dir }}/venv/bin/open-webui" serve --host "{{ ui_host }}" --port "{{ ui_port }}"
