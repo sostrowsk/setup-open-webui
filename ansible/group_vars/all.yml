@@ -31,5 +31,13 @@ reranker_url: "http://{{ llm_host }}:8086/v1/rerank"
 # Whisper (faster-whisper); the model below is downloaded on first use.
 whisper_model: "large-v3-turbo"
 
+# Text-to-speech: Chatterbox Multilingual via setup-local-llm (:8091,
+# OpenAI-compatible /v1/audio/speech). Voice = file name from the server's
+# voices/ directory (list: GET :8091/v1/audio/voices).
+tts_enabled: true
+tts_base_url: "http://{{ llm_host }}:8091/v1"
+tts_model: "chatterbox-multilingual"
+tts_voice: "Emily.wav"
+
 # Python version for the venv (Open WebUI requires 3.11.x; uv downloads it)
 python_version: "3.11"

@@ -15,6 +15,7 @@ Browser ──► Open WebUI :8080 (native venv, systemd/launchd)
               │  chat        ──► llama-server :8084 Qwen3.6-35B-A3B-Q8_0  (+ optional :8087–:8089 Gemma 4)
               │  RAG embed   ──► llama-server :8085 Qwen3-Embedding-8B-Q8_0
               │  RAG rerank  ──► llama-server :8086 Qwen3-Reranker-8B-f16   (/v1/rerank)
+              │  TTS         ──► Chatterbox TTS :8091 (multilingual, /v1/audio/speech)
               └  speech-to-text: built-in local Whisper (faster-whisper, large-v3-turbo)
 ```
 
@@ -59,6 +60,12 @@ RAG_EXTERNAL_RERANKER_API_KEY=local
 
 AUDIO_STT_ENGINE=                        # empty = built-in local Whisper
 WHISPER_MODEL=large-v3-turbo
+
+AUDIO_TTS_ENGINE=openai                  # Chatterbox speaks OpenAI's TTS API
+AUDIO_TTS_OPENAI_API_BASE_URL=http://LLMHOST:8091/v1
+AUDIO_TTS_OPENAI_API_KEY=local
+AUDIO_TTS_MODEL=chatterbox-multilingual
+AUDIO_TTS_VOICE=Emily.wav                # = file name in the server's voices/ dir
 ```
 
 ### Step 3 — Run script
@@ -96,6 +103,7 @@ launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.local-llm.open-web
 2. First startup is slow: the built-in Whisper model (~1.6 GB) and the frontend cache are set up once.
 3. `bash ansible/files/verify_openwebui.sh` — checks `/health` plus the three backend endpoints (chat, embeddings, rerank sanity).
 4. In a chat, `Qwen3.6-35B-A3B-Q8_0` must appear in the model picker (name = server alias). Upload a document into a knowledge collection and query it — hybrid search + reranking should reorder results.
+5. TTS: click the speaker icon under any assistant reply — Chatterbox on :8091 must speak it (German prosody comes from the server's `generation_defaults.language: de`).
 
 ## Pitfalls
 
@@ -105,6 +113,7 @@ launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.local-llm.open-web
 - **Embedding model switch ⇒ re-index:** changing `RAG_EMBEDDING_MODEL` (or its dimensions) invalidates existing knowledge collections — delete and re-upload them.
 - **`RAG_EMBEDDING_BATCH_SIZE=1`** is the safe value for llama.cpp's `/v1/embeddings`; raise it only after verifying batching works on your build.
 - **Python 3.11 only** for native installs; uv solves this without touching the system Python (PEP 668).
+- **TTS voice must exist on the server:** `AUDIO_TTS_VOICE` is a file name from Chatterbox's `voices/` directory (`GET :8091/v1/audio/voices` lists them). Open WebUI sends no language parameter — the output language follows the *text* plus the server-side default (`generation_defaults.language: de` in setup-local-llm).
 - **Air-gapped operation:** after the first successful start (Whisper model cached), you can set `OFFLINE_MODE=true` and `HF_HUB_OFFLINE=1` — enabling them on a *fresh* install aborts startup (no embedding model loadable).
 - Native ARM64 macOS and Debian both work; if `open-webui` fails on startup with torch/CUDA errors on Debian, install the CPU torch wheel first (`uv pip install --python … torch --index-url https://download.pytorch.org/whl/cpu`).
 

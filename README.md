@@ -11,6 +11,7 @@ Browser ──► Open WebUI :8080
               │  chat        ──► llama-server :8084 (Qwen 3.6 35B-A3B; optional :8087–:8089 Gemma 4)
               │  RAG embed   ──► llama-server :8085 (Qwen3-Embedding-8B)
               │  RAG rerank  ──► llama-server :8086 (Qwen3-Reranker-8B, /v1/rerank)
+              │  TTS         ──► Chatterbox :8091 (multilingual incl. German, voice cloning)
               └  speech-to-text: built-in local Whisper (large-v3-turbo)
 ```
 
@@ -29,7 +30,7 @@ bash files/verify_openwebui.sh
 
 Then open `http://127.0.0.1:8080` — **the first account created becomes admin**.
 
-Key variables (`ansible/group_vars/all.yml`): `llm_host` (where the model stack runs; default same machine), `chat_backends` (list of OpenAI-compatible URLs; Gemma ports commented out ready to enable), `ui_host`/`ui_port`, `embedding_model`, `reranker_url`, `whisper_model`.
+Key variables (`ansible/group_vars/all.yml`): `llm_host` (where the model stack runs; default same machine), `chat_backends` (list of OpenAI-compatible URLs; Gemma ports commented out ready to enable), `ui_host`/`ui_port`, `embedding_model`, `reranker_url`, `whisper_model`, `tts_*` (Chatterbox voice output on :8091; `tts_enabled: false` to skip).
 
 The playbook is idempotent; config changes re-render the env file and restart the service.
 

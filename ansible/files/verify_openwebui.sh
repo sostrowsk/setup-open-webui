@@ -24,6 +24,12 @@ top=$(curl -sf -m 30 -X POST "http://$LLM_HOST:8086/v1/rerank" -H 'Content-Type:
   | python3 -c 'import json,sys; r=sorted(json.load(sys.stdin)["results"],key=lambda x:-x["relevance_score"]); print(r[0]["index"])' 2>/dev/null)
 [ "${top:-x}" = "0" ] && ok "reranker :8086 ranks correctly" || bad "reranker :8086 broken or unreachable"
 
+if curl -sf -m 3 "http://$LLM_HOST:8091/v1/audio/voices" >/dev/null 2>&1; then
+  ok "TTS backend :8091 reachable (Chatterbox)"
+else
+  bad "TTS backend :8091 unreachable (set tts_enabled: false if intentional)"
+fi
+
 echo
 echo "Result: $pass ok, $fail failed"
 [ "$fail" -eq 0 ]
