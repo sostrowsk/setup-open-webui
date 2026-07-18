@@ -43,7 +43,7 @@ ENABLE_PERSISTENT_CONFIG=false          # env is authoritative on EVERY start �
 ENABLE_VERSION_UPDATE_CHECK=false
 
 ENABLE_OPENAI_API=true
-ENABLE_OLLAMA_API=false
+ENABLE_OLLAMA_API=false                  # deliberately off — llama.cpp/MLX only, no Ollama
 OPENAI_API_BASE_URLS=http://LLMHOST:8084/v1     # more backends: append ;http://LLMHOST:8087/v1;…
 OPENAI_API_KEYS=local                            # one dummy key per URL, semicolon-separated
 
