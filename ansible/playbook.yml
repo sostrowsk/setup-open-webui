@@ -4,30 +4,39 @@
 # Run (locally):
 #   ansible-playbook -i inventory.ini playbook.yml
 #
-# Installs Open WebUI natively (uv venv, Python 3.11 — no Docker), wires it
-# to the setup-local-llm endpoints (chat 8084+, embeddings 8085, reranker
-# 8086, built-in local Whisper) and creates a service (systemd user unit on
-# Debian, launchd agent on macOS).
+# Runs Open WebUI as a Docker container (pinned image tag), wires it to the
+# setup-local-llm endpoints (chat 8084+, embeddings 8085, reranker 8086, TTS
+# 8091, built-in local Whisper) and configures DuckDuckGo web search.
+# Autostart comes from --restart unless-stopped, so no systemd unit or
+# launchd agent is needed.
+#
+# Requires a working Docker installation: Docker Engine on Debian, Docker
+# Desktop on macOS (which must be running).
 
-- name: Set up Open WebUI (native, no Docker)
+- name: Set up Open WebUI (Docker)
   hosts: all
   gather_facts: true
 
   tasks:
-    - name: Common steps (uv, venv, Open WebUI, env file, run script)
-      ansible.builtin.import_tasks: tasks/common.yml
-
-    - name: Debian (systemd user service)
+    - name: Debian (host networking)
       ansible.builtin.import_tasks: tasks/debian.yml
       when: ansible_facts['os_family'] == 'Debian'
 
-    - name: macOS (launchd agent)
+    - name: macOS (published port, host.docker.internal)
       ansible.builtin.import_tasks: tasks/macos.yml
       when: ansible_facts['os_family'] == 'Darwin'
+
+    - name: Common steps (docker check, env file, spec hash)
+      ansible.builtin.import_tasks: tasks/common.yml
+
+    - name: Container (pull, backup, recreate on change)
+      ansible.builtin.import_tasks: tasks/container.yml
 
     - name: What's next
       ansible.builtin.debug:
         msg: >-
           Open WebUI: http://{{ ui_host }}:{{ ui_port }} — the FIRST account you
           create becomes admin. Chat backends: {{ chat_backends | join(', ') }}.
+          Date/time in answers needs a one-time manual step (system prompt
+          placeholders — see the runbook, "Date & time").
           Verify: bash files/verify_openwebui.sh {{ ui_host }} {{ ui_port }}

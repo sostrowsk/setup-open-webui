@@ -1,22 +1,14 @@
 ---
-# macOS: run Open WebUI as a launchd user agent.
+# macOS: Docker Desktop runs a Linux VM. Two consequences:
+#   1. --network host does NOT work like on Linux -> publish the port.
+#   2. `localhost` inside the container is the VM, not the Mac ->
+#      host.docker.internal (handled in tasks/common.yml).
+# The VM also has its own memory limit (Docker Desktop -> Settings ->
+# Resources). Open WebUI itself needs little, the built-in Whisper model does;
+# 4 GiB is a sane starting point.
 
-- name: Create LaunchAgents directory
-  ansible.builtin.file:
-    path: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents"
-    state: directory
-    mode: "0755"
-
-- name: Render launchd agent
-  ansible.builtin.template:
-    src: templates/open-webui.plist.j2
-    dest: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents/com.local-llm.open-webui.plist"
-    mode: "0644"
-  register: plist
-
-- name: (Re)load launchd agent
-  ansible.builtin.shell: |
-    p="{{ ansible_facts.env.HOME }}/Library/LaunchAgents/com.local-llm.open-webui.plist"
-    launchctl bootout "gui/$(id -u)" "$p" 2>/dev/null || true
-    launchctl bootstrap "gui/$(id -u)" "$p"
-  when: plist is changed or env_file is changed or run_script is changed
+- name: "Set Docker network arguments (macOS: publish the port)"
+  ansible.builtin.set_fact:
+    owui_net_args:
+      - "-p"
+      - "{{ ui_port }}:8080"

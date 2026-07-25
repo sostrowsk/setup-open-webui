@@ -1,0 +1,75 @@
+---
+# Create/refresh the Open WebUI container. Recreated only when the spec hash
+# (image + network args + configuration) changes; the named volume — and with
+# it the database, chats and users — survives every recreation.
+
+- name: Read the spec hash of the running container (absent -> empty)
+  ansible.builtin.command: >-
+    docker inspect -f '{% raw %}{{ index .Config.Labels "owui.spec" }}{% endraw %}' {{ owui_container }}
+  register: current_spec
+  changed_when: false
+  failed_when: false
+
+- name: Pull the pinned image
+  ansible.builtin.command: docker pull {{ owui_image }}
+  register: docker_pull
+  changed_when: "'Downloaded newer image' in docker_pull.stdout or 'Pull complete' in docker_pull.stdout"
+
+- name: Decide whether the container must be (re)created
+  ansible.builtin.set_fact:
+    owui_recreate: "{{ current_spec.rc != 0 or (current_spec.stdout | trim) != owui_spec }}"
+
+- name: Back up the database before replacing the container
+  # Migrations are one-way: a rollback needs BOTH the old container and a
+  # restored database — the old code cannot read a migrated schema.
+  # `docker cp` works on Linux and macOS alike (no volume path guessing).
+  ansible.builtin.shell: |
+    set -e
+    mkdir -p "{{ openwebui_dir }}/backups"
+    docker cp "{{ owui_container }}:/app/backend/data/webui.db" \
+      "{{ openwebui_dir }}/backups/webui-{{ ansible_date_time.iso8601_basic_short }}.db"
+  when: owui_recreate | bool and current_spec.rc == 0
+  changed_when: true
+
+- name: Remove a previous rollback container
+  ansible.builtin.command: docker rm -f {{ owui_container }}-old
+  when: owui_recreate | bool and current_spec.rc == 0
+  changed_when: true
+  failed_when: false
+
+- name: Keep the current container as a rollback reserve
+  ansible.builtin.shell: |
+    set -e
+    docker stop "{{ owui_container }}" >/dev/null
+    docker rename "{{ owui_container }}" "{{ owui_container }}-old"
+  when: owui_recreate | bool and current_spec.rc == 0
+  changed_when: true
+
+- name: Run the container
+  ansible.builtin.command:
+    argv:
+      - docker
+      - run
+      - -d
+      - --name
+      - "{{ owui_container }}"
+      - --restart
+      - unless-stopped
+      - --label
+      - "owui.spec={{ owui_spec }}"
+      - -v
+      - "{{ owui_volume }}:/app/backend/data"
+      - --env-file
+      - "{{ openwebui_dir }}/openwebui.env"
+      - "{{ owui_net_args[0] }}"
+      - "{{ owui_net_args[1] }}"
+      - "{{ owui_image }}"
+  when: owui_recreate | bool
+  changed_when: true
+
+- name: Make sure an unchanged container is actually running
+  ansible.builtin.command: docker start {{ owui_container }}
+  register: docker_start
+  when: not (owui_recreate | bool)
+  changed_when: "owui_container in docker_start.stdout"
+  failed_when: false

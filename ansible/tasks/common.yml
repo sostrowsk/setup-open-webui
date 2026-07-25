@@ -1,51 +1,53 @@
 ---
-# OS-independent: uv, Python 3.11 venv, Open WebUI install, config, run script.
+# OS-independent: Docker availability, backend host rewrite, env file,
+# container spec hash. Runs AFTER the OS task file, which sets owui_net_args.
 
-- name: Ensure uv is installed
-  ansible.builtin.shell: |
-    export PATH="$HOME/.local/bin:$PATH"
-    if command -v uv >/dev/null 2>&1; then
-      echo PRESENT
-    else
-      curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null
-      echo INSTALLED
-    fi
-  register: uv_install
-  changed_when: "'INSTALLED' in uv_install.stdout"
+- name: Resolve the backend host as seen FROM INSIDE the container
+  # On macOS the container lives in the Docker VM, where `localhost` is the VM
+  # itself — the Mac is reachable as host.docker.internal. On Linux with
+  # --network host, loopback works as-is.
+  ansible.builtin.set_fact:
+    llm_backend_host: >-
+      {{ 'host.docker.internal'
+         if (ansible_facts['os_family'] == 'Darwin' and llm_host in ['127.0.0.1', 'localhost', '::1'])
+         else llm_host }}
 
-- name: Create directories
+- name: Check that the Docker CLI and daemon are available
+  ansible.builtin.command: docker info --format '{% raw %}{{.ServerVersion}}{% endraw %}'
+  register: docker_info
+  changed_when: false
+  failed_when: docker_info.rc != 0
+
+- name: Warn when the backends bind loopback but the container is in a VM
+  ansible.builtin.debug:
+    msg: >-
+      Backends are addressed as {{ llm_backend_host }} from inside the
+      container. Model servers bound to 127.0.0.1 only are NOT reachable from
+      there — bind them to 0.0.0.0 (setup-local-llm: bind_host) or use a LAN
+      address.
+  when: llm_backend_host == 'host.docker.internal'
+
+- name: Create the config directory
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ openwebui_dir }}"
     state: directory
     mode: "0755"
-  loop:
-    - "{{ openwebui_dir }}"
-    - "{{ openwebui_dir }}/data"
 
-- name: Create Python {{ python_version }} venv (uv downloads the interpreter)
-  ansible.builtin.shell: |
-    export PATH="$HOME/.local/bin:$PATH"
-    uv venv "{{ openwebui_dir }}/venv" --python {{ python_version }}
-  args:
-    creates: "{{ openwebui_dir }}/venv/bin/python"
-
-- name: Install Open WebUI into the venv
-  ansible.builtin.shell: |
-    export PATH="$HOME/.local/bin:$PATH"
-    uv pip install --python "{{ openwebui_dir }}/venv/bin/python" open-webui
-  args:
-    creates: "{{ openwebui_dir }}/venv/bin/open-webui"
-
-- name: Render environment file (declarative config)
+- name: Render the environment file (declarative config)
   ansible.builtin.template:
     src: templates/openwebui.env.j2
     dest: "{{ openwebui_dir }}/openwebui.env"
     mode: "0600"
   register: env_file
 
-- name: Render run script
-  ansible.builtin.template:
-    src: templates/run-open-webui.sh.j2
-    dest: "{{ openwebui_dir }}/run.sh"
-    mode: "0755"
-  register: run_script
+- name: Read the rendered env file back (input for the container spec hash)
+  ansible.builtin.slurp:
+    src: "{{ openwebui_dir }}/openwebui.env"
+  register: env_slurp
+
+- name: Compute the container spec hash
+  # Any change to image, network arguments, or configuration recreates the
+  # container. That is what makes this playbook idempotent without depending
+  # on the community.docker collection.
+  ansible.builtin.set_fact:
+    owui_spec: "{{ (owui_image ~ '|' ~ (owui_net_args | join(' ')) ~ '|' ~ (env_slurp.content | b64decode)) | hash('sha1') }}"

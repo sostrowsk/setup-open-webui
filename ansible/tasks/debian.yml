@@ -1,32 +1,17 @@
 ---
-# Debian: run Open WebUI as a systemd user service.
+# Debian: Docker Engine runs natively, so --network host works and the
+# container reaches llama-server on 127.0.0.1 directly.
 
-- name: Create systemd user directory
-  ansible.builtin.file:
-    path: "{{ ansible_facts.env.HOME }}/.config/systemd/user"
-    state: directory
-    mode: "0755"
+- name: "Set Docker network arguments (Linux: host networking)"
+  ansible.builtin.set_fact:
+    owui_net_args:
+      - "--network"
+      - "host"
 
-- name: Render systemd unit
-  ansible.builtin.template:
-    src: templates/open-webui.service.j2
-    dest: "{{ ansible_facts.env.HOME }}/.config/systemd/user/open-webui.service"
-    mode: "0644"
-  register: unit
-
-- name: Reload systemd user daemon
-  ansible.builtin.systemd_service:
-    scope: user
-    daemon_reload: true
-  when: unit is changed
-
-- name: Enable + start Open WebUI
-  ansible.builtin.systemd_service:
-    scope: user
-    name: open-webui.service
-    enabled: true
-    state: "{{ 'restarted' if (unit is changed or env_file is changed or run_script is changed) else 'started' }}"
-
-- name: Remind about linger (service survives logout)
+- name: Note about the port with host networking
   ansible.builtin.debug:
-    msg: "Run once: loginctl enable-linger"
+    msg: >-
+      With --network host the app binds its own port inside the host
+      namespace, so ui_port only tells the verify script where to look. To
+      actually move the port, add PORT=<n> to the env template as well.
+  when: ui_port | int != 8080

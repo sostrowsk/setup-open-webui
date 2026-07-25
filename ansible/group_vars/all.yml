@@ -1,43 +1,70 @@
 ---
-# Where Open WebUI lives (venv, env file, data dir)
+# Open WebUI runs as a Docker container. The image tag is PINNED on purpose —
+# never use :main, or nobody knows which version is running.
+owui_image: "ghcr.io/open-webui/open-webui:v0.10.2"
+owui_container: "open-webui"
+# Named Docker volume mounted at /app/backend/data (config, chats, users,
+# webui.db, cached Whisper model). Survives container recreation.
+owui_volume: "open-webui"
+
+# Where the rendered env file lives on the host (passed via --env-file).
 openwebui_dir: "{{ ansible_facts.env.HOME }}/open-webui"
 
-# UI bind address + port. NOTE: `open-webui serve` ignores the PORT env var —
-# the port MUST be passed via --port (done in the generated run.sh).
+# Timezone INSIDE the container. Without it the container runs on UTC and the
+# CURRENT_TIME system-prompt placeholder silently reports the wrong time.
+# Retrofitting requires recreating the container (the volume survives).
+timezone: "Europe/Berlin"
+
+# UI bind address + published port.
+# Linux: the container uses --network host, so it listens on ui_port directly.
+# macOS: the port is published (-p ui_port:8080).
 ui_host: "127.0.0.1"
 ui_port: 8080
 
 # Host running the local LLM stack (see repo setup-local-llm).
 # 127.0.0.1 if it runs on the same machine, otherwise the LAN host/IP.
+# NOTE macOS: inside the container `localhost` is the Docker VM, not the Mac —
+# the playbook rewrites a loopback llm_host to host.docker.internal itself
+# (result: llm_backend_host, used in all URLs below).
 llm_host: "127.0.0.1"
 
-# Chat backends (OpenAI-compatible, one llama-server per model).
-# Defaults match the setup-local-llm port convention.
+# Chat backends (OpenAI-compatible, one server per model).
+# Defaults match the setup-local-llm port convention (llama.cpp fleet).
+# For its MLX track (engine: mlx) use 8001-8004 instead.
 chat_backends:
-  - "http://{{ llm_host }}:8084/v1"   # Qwen3.6-35B-A3B-Q8_0
-  # - "http://{{ llm_host }}:8087/v1" # gemma-4-12b-it-Q8_0   (enable when served)
-  # - "http://{{ llm_host }}:8088/v1" # gemma-4-26B-A4B-it-Q8_0
-  # - "http://{{ llm_host }}:8089/v1" # gemma-4-31B-it-Q8_0
+  - "http://{{ llm_backend_host }}:8084/v1"   # Qwen3.6-35B-A3B-Q8_0
+  # - "http://{{ llm_backend_host }}:8087/v1" # gemma-4-12b-it-Q8_0   (enable when served)
+  # - "http://{{ llm_backend_host }}:8088/v1" # gemma-4-26B-A4B-it-Q8_0
+  # - "http://{{ llm_backend_host }}:8089/v1" # gemma-4-31B-it-Q8_0
 
 # RAG embeddings (large): llama-server with Qwen3-Embedding-8B
-embedding_base_url: "http://{{ llm_host }}:8085/v1"
+embedding_base_url: "http://{{ llm_backend_host }}:8085/v1"
 embedding_model: "Qwen3-Embedding-8B-Q8_0"
 
 # External reranker: llama-server with the verified Qwen3-Reranker GGUF.
 # MUST be the FULL URL including /v1/rerank — Open WebUI appends nothing.
-reranker_url: "http://{{ llm_host }}:8086/v1/rerank"
+reranker_url: "http://{{ llm_backend_host }}:8086/v1/rerank"
 
 # Speech-to-text: empty AUDIO_STT_ENGINE = Open WebUI's built-in local
-# Whisper (faster-whisper); the model below is downloaded on first use.
+# Whisper (faster-whisper); the model below is downloaded on first use into
+# the Docker volume. whisper_language pins the transcription language for the
+# built-in engine ("" = auto-detect). An external STT server is possible too —
+# see the commented block in templates/openwebui.env.j2.
 whisper_model: "large-v3-turbo"
+whisper_language: "de"
 
 # Text-to-speech: Chatterbox Multilingual via setup-local-llm (:8091,
 # OpenAI-compatible /v1/audio/speech). Voice = file name from the server's
 # voices/ directory (list: GET :8091/v1/audio/voices).
 tts_enabled: true
-tts_base_url: "http://{{ llm_host }}:8091/v1"
+tts_base_url: "http://{{ llm_backend_host }}:8091/v1"
 tts_model: "chatterbox-multilingual"
 tts_voice: "Emily.wav"
 
-# Python version for the venv (Open WebUI requires 3.11.x; uv downloads it)
-python_version: "3.11"
+# Web search. duckduckgo needs no API key; searxng points at your own
+# instance (then also set web_search_searxng_url). The search is RAG, not a
+# tool call — see the runbook.
+web_search_enabled: true
+web_search_engine: "duckduckgo"
+web_search_result_count: 3
+web_search_searxng_url: ""
