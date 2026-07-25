@@ -36,7 +36,12 @@ This file is identical in all four repositories.
                                 (setup-obsidian-llm-wiki)
 ```
 
-All model endpoints are OpenAI-compatible (`/v1/...`), the **model name = the server `--alias`** (llama.cpp) or the HF repo name (MLX), and API-key fields take any dummy value.
+All model endpoints are OpenAI-compatible (`/v1/...`). **The model name is engine-dependent** — and that string is needed in every downstream config:
+
+- llama.cpp → the value of `--alias` (e.g. `Qwen3.6-35B-A3B-Q8_0`)
+- vllm-mlx → the HF repo id (e.g. `unsloth/Qwen3.6-35B-A3B-MLX-8bit`)
+
+When in doubt, ask the server: `curl -s http://HOST:8084/v1/models` and take `.data[0].id`. API-key fields take any dummy value — neither engine checks them — but leaving them *empty* breaks some clients, so use a placeholder like `local` or `sk-local` consistently.
 
 ## How the layers compose
 
@@ -44,6 +49,33 @@ All model endpoints are OpenAI-compatible (`/v1/...`), the **model name = the se
 - **Hermes → LLM serving, two options:** (a) the minimal serving that setup-hermes-honcho provisions itself (chat `:8001`, embeddings `:8002` on Debian; one MLX server on `:8001` on macOS); or (b) point Hermes/Honcho at the fleet instead (`model.base_url http://HOST:8084/v1`, embedding blocks → `:8085`) and skip the duplicate serving. **Prefer (b) when the fleet already runs** — these models are large enough that loading them twice decides whether everything fits in RAM. On macOS option (a) and the fleet's MLX track are literally the same `:8001` server. Hermes' hard requirements hold either way: **≥ 64K context** and working **tool calling** on the chat endpoint.
 - **Honcho ↔ embeddings:** `embedding_vector_dimensions` must exactly match the serving model and must be set **before** the first DB migration (Qwen3-Embedding-0.6B and multilingual-e5-large: 1024; Qwen3-Embedding-8B: 4096 by default).
 - **LLM wiki → everything:** Obsidian plugins (Copilot/Smart Connections) use the chat and embedding endpoints for in-vault retrieval; the wiki *maintainer* is Claude Code (cloud) or Hermes (fully local). Open WebUI is the chat/RAG frontend, not the wiki maintainer.
+
+## What each layer hands to the next
+
+Every layer owes the next one a contract. Check it before starting the next repo — most "the frontend is broken" reports are an unmet contract one layer down. Each runbook has an **Acceptance** section with the concrete commands.
+
+| From → to | Contract (must hold before the next layer is wired up) |
+|---|---|
+| models → frontend | `:8084/v1/models` answers · a chat completion returns text · `:8085/v1/embeddings` returns a vector (dimension noted) · `:8086/v1/rerank` scores plausibly |
+| models → agent | the chat endpoint has **≥ 64K context** and returns `finish_reason: "tool_calls"` · the embedding **dimension** is known — it must be configured before Honcho's first migration |
+| frontend → knowledge | Open WebUI reachable on `:8080` · models from `:8084` appear in the picker · web search returns source links |
+| knowledge → agent | vault `~/llm-wiki` exists with `CLAUDE.md` and the slash commands · the lint reports no `VERWAIST`/`FRONTMATTER`/`SOURCES` findings |
+
+The knowledge layer only loosely depends on the frontend — the wiki works without Open WebUI. Conversely the agent layer is what makes the wiki's maintainer fully local, which is why it comes last.
+
+## Check the whole chain
+
+```bash
+HOST=127.0.0.1
+for p in 8084 8085 8086 8087 8088 8089 8091; do
+  printf '%-6s %s\n' ":$p" "$(curl -s -m3 -o /dev/null -w '%{http_code}' http://$HOST:$p/v1/models)"
+done
+curl -s -m3 -o /dev/null -w 'Open WebUI :8080  %{http_code}\n' http://$HOST:8080/health
+curl -s -m3 -o /dev/null -w 'Honcho     :8000  %{http_code}\n' http://$HOST:8000/health
+python3 ~/llm-wiki/scripts/lint_wiki.py || echo "lint: findings, or the knowledge layer is not set up yet"
+```
+
+`200` = running, `000` = nothing reachable. Ports deliberately left unused (e.g. 8087–8089 without a second model) may return `000`; 8084/8085/8086 may not. On the MLX track substitute 8001–8004 for the chat ports. The lint script derives the vault root from its own location, so it can be called from anywhere — an older copy resolving `wiki/` relatively would report a false `LINT CLEAN` here (see the knowledge repo's runbook).
 
 ## Recommended install order
 
@@ -74,3 +106,19 @@ All model endpoints are OpenAI-compatible (`/v1/...`), the **model name = the se
 | 8084–8089 | llama.cpp fleet: chat / embeddings / reranker / Gemma | setup-local-llm |
 | 8090 | whisper-server (Debian, STT) | setup-local-llm |
 | 8091 | Chatterbox TTS (multilingual) | setup-local-llm |
+
+On macOS there is **no** STT server on :8090 — Whisper runs there as the `mlx_whisper` CLI, or inside Open WebUI. That is the only platform-dependent gap in the port map.
+
+## Reference deployment (verified 2026-07-25)
+
+The versions this stack was last verified against, on a MacBook Pro with Apple Silicon and 128 GB unified memory (Darwin 25.5.0):
+
+| Component | Version | Installed via |
+|---|---|---|
+| `vllm-mlx` / `mlx-lm` | 0.4.0 / 0.31.3 | `uv tool` |
+| `llama.cpp` | build 10050 (`b15ca938a`) | Homebrew |
+| `open-webui` | 0.10.2 | Docker image `ghcr.io/open-webui/open-webui:v0.10.2` |
+| PostgreSQL | 18 + pgvector | Homebrew |
+| Open WebUI schema | Alembic `42e2978c7933`, ~381 per-key config rows | — |
+
+Debian-side figures come from a 2026-07-25 run on Debian 13.5 (kernel 6.12.90) with an AMD Ryzen AI MAX+ PRO 395 on Vulkan; the AMD specifics live in [PLATFORMS.md](https://github.com/sostrowsk/setup-local-llm/blob/main/PLATFORMS.md) of the model repo.

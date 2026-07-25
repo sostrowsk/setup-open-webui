@@ -204,7 +204,18 @@ curl -s http://LLMHOST:8084/v1/chat/completions -H 'Content-Type: application/js
 # → finish_reason MUST be "tool_calls"
 ```
 
-In the UI: "what weekday is it today?" → correct · web-search toggle on + a question about something current → source links appear · upload a document into a knowledge collection and query it → hybrid search plus reranking reorder the results · click the speaker icon under an answer → Chatterbox speaks it.
+### Acceptance
+
+1. **UI reachable** — `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/health` → `200`.
+2. **Clock is right** — `docker exec open-webui date '+%F %T %Z'` matches the host.
+3. **Placeholders are substituted** — the snippet above prints weekday, date and time; `{{CURRENT_TIMEZONE}}` stays unresolved, as expected.
+4. **Models appear** — Admin → Models lists the model from :8084 under the name from the model layer's acceptance criterion 1. An empty list points at `https://` in the connection, a dead port, or a server still loading.
+5. **Chat answers** in the browser without an error.
+6. **The date is correct** — "what weekday is it today?" is answered correctly.
+7. **Web search yields sources** — toggle on, ask about something past the training cutoff → source links under the answer.
+8. **RAG uses the external services** — upload a document into a knowledge collection and query it; requests to :8085 and :8086 show up in the logs, and reranking reorders the results.
+9. **Voice output works** — the speaker icon under an answer makes Chatterbox speak it.
+10. **Autostart holds** — after `docker restart open-webui` criterion 1 passes again within ~60 s.
 
 ### Why `--jinja` is not optional (on the model side)
 
@@ -235,7 +246,7 @@ The **KV cache is reserved for the full context at load time**. Consumption is s
 | Model says "I cannot search" | Expected — web search is RAG, not a tool. Use the toggle in the input field |
 | 24 tokens take >25 min, swap grows | Model larger than the GPU memory limit → see PLATFORMS.md in setup-local-llm |
 | `finish_reason` never `tool_calls` | `--jinja` missing on the model server, or llama.cpp too old |
-| `llama-cli` prints endless `>` lines | `-no-cnv` no longer suppresses the interactive prompt in recent builds; with stdin on `/dev/null` this becomes an EOF loop (1.3 GB of log in 15 min — on tmpfs that eats RAM). Use **`llama-completion`** for smoke tests |
+| A newly started model does not appear | Open WebUI queries its backends **at startup** → restart the container after starting another model server |
 | Configuration "gone" after an update | In 0.9+ Alembic ran "reshape config to per key rows": instead of one JSON document there are now ~381 key rows, and `rag.web.search.*` is called **`web.search.*`**. Values were migrated, only the keys were renamed |
 | Logged out after an update | Expected — log in again. Credentials stay in the DB |
 | `Connection error … ssl:default` for unused ports | Harmless: aiohttp's standard text for "nothing reachable", not a TLS problem |
