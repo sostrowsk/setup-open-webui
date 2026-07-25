@@ -28,16 +28,23 @@ ui_port: 8080
 # (result: llm_backend_host, used in all URLs below).
 llm_host: "127.0.0.1"
 
-# Chat backends (OpenAI-compatible, one server per model).
-# Defaults match the setup-local-llm port convention (llama.cpp fleet).
-# For its MLX track (engine: mlx) use 8001-8004 instead.
+# Fleet ports are IDENTICAL on macOS and Linux (see setup-local-llm): only
+# the chat engine differs (vllm-mlx on macOS, llama.cpp on Linux), and the
+# retrieval layer runs on llama.cpp on both. So nothing here is OS-dependent.
+#   8084 chat · 8085 embeddings · 8086 reranker · 8087-8089 more chat · 8091 TTS
 chat_backends:
-  - "http://{{ llm_backend_host }}:8084/v1"   # Qwen3.6-35B-A3B-Q8_0
-  # - "http://{{ llm_backend_host }}:8087/v1" # gemma-4-12b-it-Q8_0   (enable when served)
-  # - "http://{{ llm_backend_host }}:8088/v1" # gemma-4-26B-A4B-it-Q8_0
-  # - "http://{{ llm_backend_host }}:8089/v1" # gemma-4-31B-it-Q8_0
+  - "http://{{ llm_backend_host }}:8084/v1"     # main chat model
+  # Additional chat models, once they are actually served:
+  # - "http://{{ llm_backend_host }}:8087/v1"
+  # - "http://{{ llm_backend_host }}:8088/v1"
+  # - "http://{{ llm_backend_host }}:8089/v1"
 
-# RAG embeddings (large): llama-server with Qwen3-Embedding-8B
+# RAG embeddings (llama-server with Qwen3-Embedding-8B on both platforms).
+# The model name is what the server reports on /v1/models — the --alias for
+# llama.cpp, the HF repo id for vllm-mlx.
+# NOTE: changing the embedding model or its dimension (4096 here) invalidates
+# existing knowledge collections — they must be deleted and re-indexed — and
+# must match Honcho's embedding_vector_dimensions BEFORE its first migration.
 embedding_base_url: "http://{{ llm_backend_host }}:8085/v1"
 embedding_model: "Qwen3-Embedding-8B-Q8_0"
 

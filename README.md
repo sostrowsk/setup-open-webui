@@ -77,7 +77,7 @@ This repository is one of four building blocks of a fully local, offline-capable
 
 | Repo | Layer |
 |---|---|
-| [setup-local-llm](https://github.com/sostrowsk/setup-local-llm) | Model fleet: llama.cpp (:8084–:8091) or vllm-mlx/MLX (:8001–:8004) — chat, embeddings, reranker, Whisper, TTS |
+| [setup-local-llm](https://github.com/sostrowsk/setup-local-llm) | Model fleet on :8084–:8091 — chat via llama.cpp (Linux) or vllm-mlx (macOS), embeddings/reranker/TTS identical on both |
 | [setup-open-webui](https://github.com/sostrowsk/setup-open-webui) **(this repo)** | Chat & RAG frontend on the fleet (:8080, Docker) |
 | [setup-hermes-honcho](https://github.com/sostrowsk/setup-hermes-honcho) | Autonomous agent + Theory-of-Mind memory (Honcho :8000 on PostgreSQL/pgvector) |
 | [setup-obsidian-llm-wiki](https://github.com/sostrowsk/setup-obsidian-llm-wiki) | LLM-maintained knowledge wiki (Obsidian viewer, Claude Code/Hermes maintainer) |

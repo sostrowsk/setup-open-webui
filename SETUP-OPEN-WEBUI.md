@@ -26,7 +26,7 @@ Browser :8080 ── Open WebUI (Docker, pinned tag)
         SQLite  /app/backend/data/webui.db   (named Docker volume `open-webui`)
 ```
 
-With the **MLX track** of setup-local-llm (`engine: mlx`) the chat and embedding URLs move to `:8001–:8004`; everything else is unchanged.
+These ports are the same on Linux and macOS: setup-local-llm serves chat through llama.cpp or vllm-mlx depending on the platform, but the port map and the embedding model never change — so nothing in this repo is OS-dependent except Docker networking.
 
 ## Prerequisites
 

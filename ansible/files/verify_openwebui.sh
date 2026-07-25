@@ -2,9 +2,13 @@
 # Smoke tests: the Open WebUI container, its configuration, and the LLM-stack
 # endpoints it depends on.
 #   bash verify_openwebui.sh [UI_HOST] [UI_PORT] [LLM_HOST] [CONTAINER]
+# Fleet ports are the same on macOS and Linux (8084 chat, 8085 embeddings) —
+# only the chat engine differs. Override with CHAT_PORT / EMBED_PORT if you
+# moved them.
 set -u
 UI_HOST="${1:-127.0.0.1}"; UI_PORT="${2:-8080}"; LLM_HOST="${3:-127.0.0.1}"
 CONTAINER="${4:-open-webui}"
+CHAT_PORT="${CHAT_PORT:-8084}"; EMBED_PORT="${EMBED_PORT:-8085}"
 pass=0; fail=0; skip=0
 
 ok()  { echo "  OK   $*"; pass=$((pass+1)); }
@@ -64,10 +68,15 @@ else
   skp "could not read the config table (key names differ before 0.9: rag.web.search.*)"
 fi
 
-echo "== backends the UI is wired to =="
-curl -sf -m 5 "http://$LLM_HOST:8084/v1/models" >/dev/null && ok "chat backend :8084 reachable" || bad "chat backend :8084 unreachable"
-curl -sf -m 30 -X POST "http://$LLM_HOST:8085/v1/embeddings" -H 'Content-Type: application/json' \
-  -d '{"model":"x","input":"test"}' | grep -q embedding && ok "embeddings :8085 works" || bad "embeddings :8085 broken"
+echo "== backends the UI is wired to (chat :$CHAT_PORT, embeddings :$EMBED_PORT) =="
+curl -sf -m 5 "http://$LLM_HOST:$CHAT_PORT/v1/models" >/dev/null && ok "chat backend :$CHAT_PORT reachable" || bad "chat backend :$CHAT_PORT unreachable"
+dims=$(curl -sf -m 30 -X POST "http://$LLM_HOST:$EMBED_PORT/v1/embeddings" -H 'Content-Type: application/json' \
+  -d '{"model":"x","input":"test"}' | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["data"][0]["embedding"]))' 2>/dev/null)
+if [ -n "$dims" ] && [ "$dims" -gt 0 ]; then
+  ok "embeddings :$EMBED_PORT works, $dims dimensions (must match Honcho's config and the indexed collections)"
+else
+  bad "embeddings :$EMBED_PORT broken — this endpoint runs on llama.cpp on both platforms (setup-local-llm)"
+fi
 top=$(curl -sf -m 30 -X POST "http://$LLM_HOST:8086/v1/rerank" -H 'Content-Type: application/json' \
   -d '{"model":"x","query":"capital of France?","documents":["Paris is the capital of France.","Bananas are yellow."]}' \
   | python3 -c 'import json,sys; r=sorted(json.load(sys.stdin)["results"],key=lambda x:-x["relevance_score"]); print(r[0]["index"])' 2>/dev/null)
@@ -83,11 +92,11 @@ echo "== backends AS SEEN FROM THE CONTAINER =="
 # The most common failure: the UI cannot reach a backend the host can.
 # https:// against llama-server also lands here (TLS handshake fails).
 code=$(docker exec "$CONTAINER" curl -s -m 5 -o /dev/null -w '%{http_code}' \
-  "http://$LLM_HOST:8084/v1/models" 2>/dev/null)
+  "http://$LLM_HOST:$CHAT_PORT/v1/models" 2>/dev/null)
 case "$code" in
-  200) ok "container reaches http://$LLM_HOST:8084/v1/models" ;;
+  200) ok "container reaches http://$LLM_HOST:$CHAT_PORT/v1/models" ;;
   "")  skp "cannot exec into the container" ;;
-  *)   bad "container gets HTTP '$code' from http://$LLM_HOST:8084/v1/models — on macOS use host.docker.internal, and check that the server binds 0.0.0.0" ;;
+  *)   bad "container gets HTTP '$code' from http://$LLM_HOST:$CHAT_PORT/v1/models — on macOS use host.docker.internal, and check that the server binds 0.0.0.0" ;;
 esac
 
 echo
