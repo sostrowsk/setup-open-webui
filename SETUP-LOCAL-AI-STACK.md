@@ -112,7 +112,7 @@ On macOS there is **no** STT server on :8090 — Whisper runs there as the `mlx_
 
 ## Reference deployment (verified 2026-07-25)
 
-The versions this stack was last verified against, on a MacBook Pro with Apple Silicon and 128 GB unified memory (Darwin 25.5.0):
+The versions this stack was last verified against, on a MacBook Pro M5 Max (40-core GPU bin, 614 GB/s) with 128 GB unified memory, macOS 26.5.2:
 
 | Component | Version | Installed via |
 |---|---|---|
