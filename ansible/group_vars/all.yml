@@ -63,6 +63,14 @@ whisper_language: "de"
 # Text-to-speech: Chatterbox Multilingual via setup-local-llm (:8091,
 # OpenAI-compatible /v1/audio/speech). Voice = file name from the server's
 # voices/ directory (list: GET :8091/v1/audio/voices).
+#
+# Alternative — a CLONED voice via Qwen3-TTS (Apple Silicon, see
+# setup-local-llm/QWEN3-TTS.md): Open WebUI cannot send ref_audio/ref_text,
+# so it talks to tools/tts_voice_proxy.py, which resolves the voice name
+# against ~/models/voices and returns one correctly assembled WAV:
+#   tts_base_url: "http://{{ llm_backend_host }}:8093/v1"
+#   tts_model:    "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
+#   tts_voice:    "<speaker>_<mood>"      # e.g. anna_mittel
 tts_enabled: true
 tts_base_url: "http://{{ llm_backend_host }}:8091/v1"
 tts_model: "chatterbox-multilingual"
